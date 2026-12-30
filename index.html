@@ -1,0 +1,78 @@
+<!doctype html><html lang="es"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Precios</title><link rel="manifest" href="manifest.json"><meta name="theme-color" content="#0f4c3a">
+<style>
+*{box-sizing:border-box}body{margin:0;font-family:system-ui,sans-serif;background:#fff;color:#14221d}
+header{position:sticky;top:0;background:#0f4c3a;padding:14px}
+.bar{max-width:720px;margin:auto;display:flex;gap:10px}
+input{flex:1;min-width:0;font-size:24px;padding:16px;border:0;border-radius:10px}
+button{font-size:22px;border:0;border-radius:10px;padding:0 18px;min-height:60px;cursor:pointer}
+#mic{background:#ffd23f;color:#14221d;font-weight:700}#mic.on{background:#e5484d;color:#fff}
+#clear{background:#fff;color:#14221d}
+main{max-width:720px;margin:auto;padding:8px 16px}
+li{list-style:none;display:flex;justify-content:space-between;align-items:center;gap:12px;padding:18px 0;border-bottom:2px solid #dde5e1}
+ul{padding:0}.n{font-size:23px;font-weight:600}.p{font-size:19px;color:#4c5f57}
+.s{font-size:34px;font-weight:800;white-space:nowrap}
+#msg,#estado{font-size:18px;color:#4c5f57}
+</style></head><body>
+<header><div class="bar">
+<input id="q" placeholder="Buscar producto" autocomplete="off" aria-label="Buscar producto">
+<button id="clear" aria-label="Borrar búsqueda">✕</button>
+<button id="mic">🎤 Hablar</button>
+</div></header>
+<main><p id="msg" role="status"></p><ul id="lista"></ul><p id="estado"></p></main>
+<script>
+// Pegar aquí la URL del Apps Script (termina en /exec)
+const URL_DATOS = "";
+const DEMO = [
+ {producto:"Arroz extra",presentacion:"1 kg",precio:4.50},
+ {producto:"Arroz superior",presentacion:"5 kg",precio:19.90},
+ {producto:"Azúcar rubia",presentacion:"1 kg",precio:3.80},
+ {producto:"Aceite vegetal",presentacion:"1 L",precio:8.50},
+ {producto:"Leche evaporada",presentacion:"lata",precio:4.20},
+ {producto:"Fideos tallarín",presentacion:"500 g",precio:2.90},
+ {producto:"Atún en trozos",presentacion:"lata",precio:6.00}];
+const $=id=>document.getElementById(id);
+let datos=[], fecha=null;
+const norm=t=>String(t).toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g,"");
+const RELLENO=new Set("cuanto cuesta esta vale el la los las de del precio dame busca un una por favor".split(" "));
+function pintar(){
+  const pal=norm($("q").value).split(/[^a-z0-9]+/).filter(p=>p&&!RELLENO.has(p));
+  const r=datos.filter(d=>{const t=norm(d.producto+" "+d.presentacion);return pal.every(p=>t.includes(p.length>3?p.replace(/s$/,""):p))});
+  $("lista").replaceChildren(...r.map(d=>{
+    const li=document.createElement("li"),a=document.createElement("div");
+    for(const [c,v] of [["n",d.producto],["p",d.presentacion]]){const e=document.createElement("div");e.className=c;e.textContent=v;a.append(e)}
+    const s=document.createElement("div");s.className="s";s.textContent="S/ "+Number(d.precio).toFixed(2);
+    li.append(a,s);return li}));
+  $("msg").textContent=r.length?"":"No se encontró. Pruebe con una sola palabra.";
+}
+function estado(){
+  $("estado").textContent=!URL_DATOS?"Precios de ejemplo":fecha?"Precios actualizados el "+new Date(fecha).toLocaleString("es-PE"):"Sin precios. Conéctese a internet.";
+}
+async function cargar(){
+  if(!URL_DATOS){datos=DEMO;estado();pintar();return}
+  try{const g=JSON.parse(localStorage.getItem("precios"));if(g){datos=g.datos;fecha=g.fecha}}catch(e){}
+  estado();pintar();
+  try{
+    const n=await (await fetch(URL_DATOS)).json();
+    if(!Array.isArray(n)||!n.length)return;
+    datos=n;fecha=Date.now();
+    try{localStorage.setItem("precios",JSON.stringify({datos,fecha}))}catch(e){}
+    estado();pintar();
+  }catch(e){}
+}
+$("q").oninput=pintar;
+$("clear").onclick=()=>{$("q").value="";pintar()};
+const SR=window.SpeechRecognition||window.webkitSpeechRecognition;
+if(SR){
+  const rec=new SR();rec.lang="es-PE";let oyendo=false;
+  rec.onstart=()=>{oyendo=true;$("mic").classList.add("on");$("mic").textContent="Escuchando"};
+  rec.onend=()=>{oyendo=false;$("mic").classList.remove("on");$("mic").textContent="🎤 Hablar"};
+  rec.onresult=e=>{$("q").value=e.results[0][0].transcript.replace(/\.$/,"");pintar()};
+  rec.onerror=()=>{$("msg").textContent="No se pudo escuchar. Revise internet y el permiso del micrófono."};
+  $("mic").onclick=()=>oyendo?rec.stop():rec.start();
+}else $("mic").hidden=true;
+document.addEventListener("visibilitychange",()=>{if(!document.hidden)cargar()});
+if("serviceWorker" in navigator)navigator.serviceWorker.register("sw.js");
+cargar();
+</script></body></html>
